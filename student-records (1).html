@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Student Academic Records System</title>
+<style>
+  :root{--bg:#f4f6fb;--card:#fff;--text:#1d2433;--muted:#667085;--line:#e3e7ef;--brand:#3b5bdb;--good:#2b8a3e;--warn:#e67700;--bad:#c92a2a}
+  @media (prefers-color-scheme:dark){:root{--bg:#12151c;--card:#1b202b;--text:#e8ebf2;--muted:#9aa3b5;--line:#2c3342;--brand:#748ffc;--good:#69db7c;--warn:#ffa94d;--bad:#ff8787}}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  header{background:var(--brand);color:#fff;padding:20px 24px}
+  header h1{margin:0;font-size:1.4rem} header p{margin:4px 0 0;opacity:.9;font-size:.9rem}
+  main{max-width:1000px;margin:0 auto;padding:20px}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+  .stat,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .stat b{display:block;font-size:1.5rem} .stat span{color:var(--muted);font-size:.85rem}
+  .filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+  input,select{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font-size:.95rem}
+  #q{flex:1;min-width:200px}
+  .table-wrap{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--muted);font-weight:600;cursor:pointer;user-select:none}
+  tbody tr{cursor:pointer} tbody tr:hover{background:var(--bg)}
+  .badge{padding:3px 10px;border-radius:99px;font-size:.78rem;font-weight:600;border:1px solid currentColor}
+  .Good{color:var(--good)} .Backlog{color:var(--warn)} .Risk{color:var(--bad)}
+  .empty{padding:24px;text-align:center;color:var(--muted)}
+  #modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto}
+  #modal.open{display:flex}
+  .box{background:var(--card);border-radius:14px;max-width:760px;width:100%;padding:20px;border:1px solid var(--line)}
+  .box h2{margin:0} .close{float:right;border:0;background:none;color:var(--text);font-size:1.5rem;cursor:pointer}
+  .meta{color:var(--muted);margin:4px 0 14px}
+  .sem{margin-top:16px} .sem h3{margin:0 0 6px;display:flex;justify-content:space-between;font-size:1rem}
+  .bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:6px 0 4px}
+  .bar div{height:100%;background:var(--brand)}
+  .F{color:var(--bad);font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>Student Academic Records System</h1>
+  <p>View course details, semester results and progression records</p>
+</header>
+<main>
+  <div class="stats" id="stats"></div>
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search by name, roll number or course...">
+    <select id="branch"><option value="">All branches</option></select>
+    <select id="status">
+      <option value="">All statuses</option>
+      <option>Good</option><option>Backlog</option><option>Risk</option>
+    </select>
+    <select id="sort">
+      <option value="name">Sort: Name</option>
+      <option value="cgpa">Sort: CGPA (high to low)</option>
+      <option value="roll">Sort: Roll number</option>
+    </select>
+  </div>
+  <div class="panel table-wrap">
+    <table>
+      <thead><tr><th>Roll No</th><th>Name</th><th>Branch</th><th>Semester</th><th>CGPA</th><th>Credits</th><th>Status</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="empty" id="empty" hidden>No students match your search.</div>
+  </div>
+</main>
+
+<div id="modal"><div class="box" id="box"></div></div>
+
+<script>
+// ---------- Sample data (edit or replace with your own) ----------
+const GP = {"O":10,"A+":9,"A":8,"B+":7,"B":6,"C":5,"F":0};
+const SUBJECTS = {
+  CSE: [
+    [["Mathematics I",4],["Physics",3],["C Programming",4],["English",2]],
+    [["Mathematics II",4],["Data Structures",4],["Digital Logic",3],["Chemistry",3]],
+    [["Algorithms",4],["Computer Architecture",3],["Discrete Maths",3],["Database Systems",4]],
+    [["Operating Systems",4],["Computer Networks",3],["Software Engg",3],["Web Technologies",3]]
+  ],
+  ECE: [
+    [["Mathematics I",4],["Physics",3],["Basic Electronics",4],["English",2]],
+    [["Mathematics II",4],["Network Theory",4],["Digital Design",3],["Chemistry",3]],
+    [["Signals & Systems",4],["Analog Circuits",4],["EM Waves",3],["Microprocessors",3]],
+    [["Communication Systems",4],["VLSI Design",3],["Control Systems",3],["DSP",3]]
+  ],
+  CSIT: [
+    [["Mathematics I",4],["Physics",3],["C Programming",4],["English",2]],
+    [["Mathematics II",4],["Data Structures",4],["Digital Logic",3],["Chemistry",3]],
+    [["Database Systems",4],["Computer Networks",3],["Java Programming",3],["Operating Systems",4]],
+    [["Web Technologies",4],["Information Security",3],["Software Engg",3],["Cloud Computing",3]]
+  ],
+  "AI&DS": [
+    [["Mathematics I",4],["Physics",3],["Python Programming",4],["English",2]],
+    [["Linear Algebra",4],["Data Structures",4],["Probability & Stats",3],["Chemistry",3]],
+    [["Machine Learning",4],["Database Systems",3],["Data Visualization",3],["Algorithms",4]],
+    [["Deep Learning",4],["Big Data Analytics",3],["Natural Language Processing",3],["AI Ethics",3]]
+  ]
+};
+const RAW = [
+  ["26001","Aarav Sharma","CSE",["O","A+","A","A+","A","A+","O","A","A+","A","A","O","A+","A","A+","A+"]],
+  ["26002","Diya Reddy","CSE",["A","B+","A","B+","B+","A","B","B+","B+","B","A","B+","B","B+","B+","A"]],
+  ["26003","Rohan Verma","CSE",["B","C","B","B+","C","F","B","B","B","C","C","B","F","C","B","B"]],
+  ["26004","Sneha Iyer","ECE",["A+","A+","O","A","A+","O","A+","A","A","A+","A+","A","O","A+","A","A+"]],
+  ["26005","Kabir Singh","ECE",["B+","B","B+","B","B","B+","B","B+","B","B","B+","B","B+","B","B","B+"]],
+  ["26006","Meera Nair","CSIT",["A","A","B+","A","A","B+","A","A","B+","A","A","A","B+","A","A","B+"]],
+  ["26007","Arjun Patel","AI&DS",["C","F","C","B","C","C","F","B","C","C","B","C","C","C","C","C"]],
+  ["26008","Priya Menon","CSE",["O","O","A+","O","A+","O","O","A+","A+","O","A+","O","A+","O","A+","O"]],
+  ["26009","Ishaan Rao","AI&DS",["A+","A","A+","A","A","A+","A","A+","A+","A","A","A+","A","A+","A","A+"]],
+  ["26010","Ananya Das","CSIT",["B+","B","A","B","B+","B+","B","A","B","B+","B","B+","F","B","B","B+"]]
+];
+const students = RAW.map(([roll,name,branch,grades])=>{
+  let i=0;
+  const semesters = SUBJECTS[branch].map((list,s)=>{
+    const courses = list.map(([c,cr])=>({name:c,credits:cr,grade:grades[i++]}));
+    return {no:s+1,courses,...calc(courses)};
+  });
+  const all = semesters.flatMap(s=>s.courses);
+  const total = all.reduce((a,c)=>a+c.credits,0);
+  const pts = all.reduce((a,c)=>a+c.credits*GP[c.grade],0);
+  const earned = all.filter(c=>c.grade!=="F").reduce((a,c)=>a+c.credits,0);
+  const backlogs = all.filter(c=>c.grade==="F").length;
+  const cgpa = pts/total;
+  const status = cgpa<5.5 ? "Risk" : backlogs ? "Backlog" : "Good";
+  return {roll,name,branch,semesters,cgpa,total,earned,backlogs,status,current:semesters.length};
+});
+function calc(courses){
+  const cr=courses.reduce((a,c)=>a+c.credits,0);
+  const pts=courses.reduce((a,c)=>a+c.credits*GP[c.grade],0);
+  return {sgpa:pts/cr,credits:cr,earned:courses.filter(c=>c.grade!=="F").reduce((a,c)=>a+c.credits,0)};
+}
+
+// ---------- UI ----------
+const $=id=>document.getElementById(id);
+const label={Good:"Good standing",Backlog:"Has backlog",Risk:"At risk"};
+Object.keys(SUBJECTS).forEach(b=>$("branch").add(new Option(b,b)));
+
+function render(){
+  const q=$("q").value.trim().toLowerCase(), br=$("branch").value, st=$("status").value, so=$("sort").value;
+  let list=students.filter(s=>
+    (!br||s.branch===br)&&(!st||s.status===st)&&
+    (!q||(s.name+" "+s.roll+" "+s.semesters.flatMap(x=>x.courses.map(c=>c.name)).join(" ")).toLowerCase().includes(q)));
+  list.sort((a,b)=>so==="cgpa"?b.cgpa-a.cgpa:so==="roll"?a.roll.localeCompare(b.roll):a.name.localeCompare(b.name));
+  $("rows").innerHTML=list.map(s=>`<tr data-roll="${s.roll}">
+    <td>${s.roll}</td><td>${s.name}</td><td>${s.branch}</td><td>${s.current}</td>
+    <td><b>${s.cgpa.toFixed(2)}</b></td><td>${s.earned}/${s.total}</td>
+    <td><span class="badge ${s.status}">${label[s.status]}</span></td></tr>`).join("");
+  $("empty").hidden=list.length>0;
+  const avg=list.length?list.reduce((a,s)=>a+s.cgpa,0)/list.length:0;
+  $("stats").innerHTML=[
+    [list.length,"Students shown"],[avg.toFixed(2),"Average CGPA"],
+    [list.filter(s=>s.status==="Good").length,"Good standing"],
+    [list.filter(s=>s.status!=="Good").length,"Need attention"]
+  ].map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+}
+
+function openStudent(roll){
+  const s=students.find(x=>x.roll===roll);
+  const pct=Math.round(s.earned/s.total*100);
+  $("box").innerHTML=`<button class="close" onclick="closeModal()" aria-label="Close">&times;</button>
+    <h2>${s.name}</h2>
+    <div class="meta">Roll ${s.roll} &middot; ${s.branch} &middot; CGPA <b>${s.cgpa.toFixed(2)}</b> &middot; <span class="badge ${s.status}">${label[s.status]}</span></div>
+    <div><b>Progression:</b> ${s.earned} of ${s.total} credits earned (${pct}%)${s.backlogs?`, ${s.backlogs} backlog(s) to clear`:""}</div>
+    <div class="bar"><div style="width:${pct}%"></div></div>
+    ${s.semesters.map(sem=>`<div class="sem">
+      <h3><span>Semester ${sem.no}</span><span>SGPA ${sem.sgpa.toFixed(2)}</span></h3>
+      <div class="table-wrap"><table><thead><tr><th>Course</th><th>Credits</th><th>Grade</th><th>Points</th></tr></thead><tbody>
+      ${sem.courses.map(c=>`<tr style="cursor:default"><td>${c.name}</td><td>${c.credits}</td><td class="${c.grade==="F"?"F":""}">${c.grade}</td><td>${GP[c.grade]}</td></tr>`).join("")}
+      </tbody></table></div></div>`).join("")}`;
+  $("modal").classList.add("open");
+}
+function closeModal(){$("modal").classList.remove("open")}
+
+["q","branch","status","sort"].forEach(id=>$(id).addEventListener("input",render));
+$("rows").addEventListener("click",e=>{const tr=e.target.closest("tr");if(tr)openStudent(tr.dataset.roll)});
+$("modal").addEventListener("click",e=>{if(e.target.id==="modal")closeModal()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
+render();
+</script>
+</body>
+</html>
